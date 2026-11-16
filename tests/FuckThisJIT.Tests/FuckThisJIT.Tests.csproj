@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>FuckThisJIT.Tests</RootNamespace>
+    <SptStandaloneTest>true</SptStandaloneTest>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="NUnit" Version="4.4.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Pure-logic sources are linked, not referenced, so the tests never need the game assemblies. -->
+    <Compile Include="..\..\src\FuckThisJIT\KeyText.cs" Link="KeyText.cs" />
+    <Compile Include="..\..\src\FuckThisJIT\TypeKeyKind.cs" Link="TypeKeyKind.cs" />
+    <Compile Include="..\..\src\FuckThisJIT\TypeKey.cs" Link="TypeKey.cs" />
+    <Compile Include="..\..\src\FuckThisJIT\MethodKey.cs" Link="MethodKey.cs" />
+    <Compile Include="..\..\src\FuckThisJIT\ResolveStatus.cs" Link="ResolveStatus.cs" />
+    <Compile Include="..\..\src\FuckThisJIT\ReflectionKeys.cs" Link="ReflectionKeys.cs" />
+    <Compile Include="..\..\src\FuckThisJIT\MethodEntry.cs" Link="MethodEntry.cs" />
+    <Compile Include="..\..\src\FuckThisJIT\MethodStore.cs" Link="MethodStore.cs" />
+    <Compile Include="..\..\src\FuckThisJIT\MethodStoreFile.cs" Link="MethodStoreFile.cs" />
+    <Compile Include="..\..\src\FuckThisJIT\TimeSlice.cs" Link="TimeSlice.cs" />
+  </ItemGroup>
+</Project>
