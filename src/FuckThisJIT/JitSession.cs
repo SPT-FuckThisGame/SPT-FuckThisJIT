@@ -23,8 +23,10 @@ internal sealed class JitSession
     private static readonly string CachePath = Path.Combine(ModPaths.Root, ModPaths.Cache, "methods.tsv");
 
     private readonly MethodStore _store;
+    private readonly ReflectionKeys _keys = new();
     private readonly Recorder _recorder;
     private readonly Prewarmer _prewarmer;
+    private readonly RaidTelemetry _raidTelemetry;
     private readonly CounterOverlay _overlay = new();
     private RaidPhase _phase = RaidPhase.Startup;
     private bool _armed;
@@ -36,10 +38,10 @@ internal sealed class JitSession
 
     private JitSession(MethodStore store)
     {
-        var keys = new ReflectionKeys();
         _store = store;
-        _recorder = new Recorder(store, keys);
-        _prewarmer = new Prewarmer(store, keys);
+        _recorder = new Recorder(store, _keys);
+        _prewarmer = new Prewarmer(store, _keys);
+        _raidTelemetry = new RaidTelemetry(store, _keys);
     }
 
     /// <summary>Number of methods in the cache at start.</summary>
@@ -68,6 +70,8 @@ internal sealed class JitSession
     /// <summary>The main menu is shown (first launch or return from a raid): enter the menu phase and, the first time, arm recording and the prewarm pass.</summary>
     internal void OnMenuReached()
     {
+        // The report is built before the recorder drains this raid's records, so the store still holds what the raid started with.
+        _raidTelemetry.Finish("main menu");
         var first = !_armed;
         _armed = true;
         _phase = RaidPhase.Menu;
@@ -93,10 +97,18 @@ internal sealed class JitSession
             return;
         }
 
+        var fromMenu = _phase == RaidPhase.Menu;
         _phase = RaidPhase.Raid;
         Native.SetPhase(RaidPhase.Raid);
         Plugin.LogDebug("Raid loading started; prewarming and draining paused.");
         Save(force: true);
+
+        // Only the real menu-to-raid transition counts: a raid entered from the startup phase has no armed session around it.
+        if (fromMenu && Settings.RaidReport.Value)
+        {
+            _raidTelemetry.Start(_prewarmer);
+            Plugin.LogDebug("Raid JIT telemetry started.");
+        }
     }
 
     #endregion
@@ -114,6 +126,7 @@ internal sealed class JitSession
         try
         {
             ApplyRecording();
+            _raidTelemetry.PollStage();
             if (_phase != RaidPhase.Menu)
             {
                 return;
@@ -163,6 +176,7 @@ internal sealed class JitSession
 
         try
         {
+            _raidTelemetry.Finish("application quit");
             if (_recordingOn)
             {
                 Native.SetThreadSuppressed(true);
@@ -265,6 +279,7 @@ internal sealed class JitSession
     private void Fault(Exception exception)
     {
         _faulted = true;
+        _raidTelemetry.Discard();
         if (_recordingOn)
         {
             Native.SetRecording(false);

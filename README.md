@@ -1,16 +1,25 @@
 # Fuck This JIT
 
-Records which methods EFT's Unity Mono JIT compiles after the first main menu and compiles them ahead of time in small slices while you are in the menu or hideout, so raids stall less on first-use JIT compiles (SPT 4.1 mod).
+EFT stutters the first time it runs a piece of code, because the game compiles that code on the spot (Mono's JIT). This SPT 4.1 client mod remembers which code got compiled during your sessions and raids, and compiles it ahead of time while you sit in the menu, stash, traders or hideout. Fewer first-use hitches in raid, and it keeps learning as you play.
+
+## Installation
+
+Extract the release zip into your SPT folder (the one containing `EscapeFromTarkov.exe`), so you end up with `BepInEx/plugins/FuckThisJIT/FuckThisJIT.dll` and `FuckThisJIT.Native.dll`. Client only; nothing goes on the server. Optional on a Fika headless client (see [Fika](#fika)).
+
+## What to expect
+
+- **First launch: learning only.** There is nothing to prewarm yet. The mod just notes what the game compiles after the first main menu, including during raids.
+- **From the second launch on: prewarming.** While you are in the menu, the recorded code is compiled a few milliseconds per frame. A counter `FuckThisJIT done/total` shows top left while it runs. Starting a raid pauses it; it picks up where it left off when you are back in the menu. It runs once per launch and is never active in a raid.
+- **It gets better over time.** Every raid adds what was still missing. Code that caused a hitch on the main thread during a raid is prewarmed first.
+- **Game and mod updates are handled.** Entries that no longer match the installed game or mod files are dropped automatically. Code that fails to compile is skipped from then on, and methods patched by other mods (Harmony) are left alone.
+
+If you start a raid before a pass has finished, nothing breaks: the remaining code is simply compiled the normal way when the game needs it.
 
 ## How it works
 
-- **Recording.** A native Mono profiler (`FuckThisJIT.Native.dll`) notes every method the JIT compiles after the first main menu, including during raids. Methods compiled on the main thread during a raid are the ones that cost a frame, so they come first in the prewarm order.
-- **Cache.** The learned methods are stored by assembly name, module version and metadata token (plus generic arguments), so entries from an older game or mod build are dropped automatically when they no longer resolve.
-- **Prewarming.** On every later launch the recorded methods are compiled on the main thread, a few milliseconds per frame, while you are in the menu, stash, traders or hideout. It pauses when raid loading starts and continues from the same place back in the menu. A pass runs once per launch.
-- **Counter.** `FuckThisJIT done/total` is shown top left while a pass runs. It is never shown in a raid.
-- A method whose compile throws is quarantined (kept in the cache, never tried again). Harmony-patched methods are left alone.
-
-The first launch after installing has nothing to prewarm; it only learns. The benefit starts with the second launch and grows as more raids are recorded.
+- **Recording.** A small native Mono profiler (`FuckThisJIT.Native.dll`) notes every method the JIT compiles after the first main menu. Methods compiled on the main thread during a raid are the ones that cost a frame, so they come first in the prewarm order.
+- **Cache.** The learned methods are stored by assembly name, module version and metadata token (plus generic arguments), so they survive restarts and stale entries are detected when a game or mod build changes.
+- **Prewarming.** Compiles run on the main thread (Mono requires that for correctness) inside a per-frame time budget, only in the menu.
 
 ## Settings
 
@@ -23,29 +32,42 @@ In the BepInEx configuration manager (`BepInEx/config/com.rootdarkarchon.fuckthi
 | `General` / `FrameBudgetMs` | 8 | Main-thread milliseconds per frame for recording and prewarming together (0.5 to 16). |
 | `General` / `ShowCounter` | on | Show the progress counter. |
 | `Debug` / `Logging` | off | Extra diagnostics, including a per-pass summary (compiled, skipped, evicted, quarantined, milliseconds). |
+| `Debug` / `RaidReport` | off | Record every JIT compile during a raid (methods, generic instantiations, wrappers, dynamic methods, all threads) and write a report when you are back in the menu. Advanced setting; takes effect from the next raid. |
 
-To reset what was learned, delete `BepInEx/config/FuckThisJIT/cache/methods.tsv` while the game is closed.
+To reset what was learned, delete `BepInEx/config/FuckThisJIT/cache/methods.tsv` while the game is closed. The mod starts learning from scratch on the next launch.
+
+### Raid JIT report
+
+With `Debug` / `RaidReport` on, the native profiler also times every JIT compile from the start of raid loading until you are back in the menu (or the game quits), and the mod writes one folder per raid to `BepInEx/config/FuckThisJIT/captures/<yyyyMMdd-HHmmss>-raid/`:
+
+- `summary.txt`: raid wall time and the loading, gameplay and ending durations, the prewarm state at raid start, compile counts and exclusive milliseconds per stage, main thread versus other threads and category (methods are split by whether they were in the cache), the 50 most expensive main-thread compiles in gameplay, and the 30 most expensive wrapper and dynamic-method names on the main thread.
+- `compiles.tsv`: one row per compile with `start_ms`, `stage`, `thread`, `inclusive_us`, `exclusive_us`, `category`, `cache`, `token`, `name` (Mono full name) and `key`. Exclusive time leaves out compiles nested inside it on the same thread.
+
+The folders are never pruned, and one log line with the totals is written when a report is done. The setting is off by default because every compile of a raid is kept, so the files can be large.
 
 ## Fika
 
-Client-local; works with Fika. The mod does not use the network and needs nothing from the Fika server. It also runs on a Fika headless client and is meant to benefit it: the headless host shows the same menu and raid lifecycle hooks (`LocalGameMatching`, `OnApplicationLoaded`), so it records and prewarms there too. The counter is never drawn on headless (batch mode or the `com.fika.headless` plugin). Fika headless runs the menu at 1 fps, so one prewarm slice per second makes a pass slow there. Headless behaviour is derived from the Fika-Headless source and not yet observed in a run. Details: [docs/research/lifecycle-hooks.md](docs/research/lifecycle-hooks.md).
+Client-local; works with Fika. The mod does not use the network and needs nothing from the Fika server, so every player can decide for themselves whether to run it.
+
+Optional on a Fika headless client: it records and prewarms there too, and the counter is never drawn. Headless runs the menu at 1 fps, so a prewarm pass is slow there, and headless behaviour is derived from the Fika-Headless source rather than observed in a run yet. Details: [docs/research/lifecycle-hooks.md](docs/research/lifecycle-hooks.md).
 
 ## Data locations
 
-- Shipped files: `BepInEx/plugins/FuckThisJIT/` (never written to at runtime): `FuckThisJIT.dll`, `FuckThisJIT.Native.dll`.
+- Mod files: `BepInEx/plugins/FuckThisJIT/` (`FuckThisJIT.dll`, `FuckThisJIT.Native.dll`; never written to at runtime).
 - Settings: `BepInEx/config/com.rootdarkarchon.fuckthisjit.cfg`.
-- Mutable data (cache, state, captures, benchmarks, dumps, logs): `BepInEx/config/FuckThisJIT/<kind>/`, created on first use and never pruned. This mod writes only `BepInEx/config/FuckThisJIT/cache/methods.tsv` (the method cache; a text file, written atomically via `methods.tsv.tmp`).
+- Learned methods: `BepInEx/config/FuckThisJIT/cache/methods.tsv` (plain text, kept across updates of the mod).
+- Raid reports (only with `Debug` / `RaidReport` on): `BepInEx/config/FuckThisJIT/captures/<timestamp>-raid/`, one folder per raid, never pruned.
 
-## Build
+## Building from source
 
-The SPT install is read from the `TARKOV_SPT_INSTALL` environment variable; override it with `-p:SptInstallPath=...` (dotnet) or `-SptInstallPath` (Build.ps1).
+For developers; players only need the release zip. The SPT install is read from the `TARKOV_SPT_INSTALL` environment variable; override it with `-p:SptInstallPath=...` (dotnet) or `-SptInstallPath` (Build.ps1).
 
 ```powershell
 dotnet build FuckThisJIT.slnx -c Release
 dotnet test tests/FuckThisJIT.Tests -c Release
 ```
 
-## Package
+### Package
 
 Builds, stages the payload, zips it to `artifacts/release/` and writes a `.receipt.json` next to the zip. Nothing is installed.
 
@@ -53,7 +75,7 @@ Builds, stages the payload, zips it to `artifacts/release/` and writes a `.recei
 .\scripts\Build.ps1
 ```
 
-## Install
+### Install from source
 
 Refuses while EscapeFromTarkov (or the SPT server from the same install) is running. Files are plainly overwritten (nothing is deleted or backed up). The install receipt goes to `artifacts/install-receipt.json`.
 

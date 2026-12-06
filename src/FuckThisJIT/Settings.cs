@@ -15,6 +15,7 @@ internal static class Settings
     internal static ConfigEntry<float> FrameBudgetMs;
     internal static ConfigEntry<bool> ShowCounter;
     internal static ConfigEntry<bool> DebugLogging;
+    internal static ConfigEntry<bool> RaidReport;
     // Hotkeys are unbound by default and may only toggle a setting or trigger an action that also exists
     // as a button in the config menu.
     internal static ConfigEntry<KeyboardShortcut> DebugLoggingHotkey;
@@ -41,6 +42,10 @@ internal static class Settings
             Describe(DebugCategory, "Debug logging", 100, "Write extra diagnostics to BepInEx/LogOutput.log.", advanced: true));
         DebugLoggingHotkey = config.Bind("Debug", "LoggingHotkey", KeyboardShortcut.Empty,
             Describe(DebugCategory, "Toggle debug logging hotkey", 90, "Toggles Debug logging on and off. Unbound by default.", advanced: true));
+        RaidReport = config.Bind("Debug", "RaidReport", false,
+            Describe(DebugCategory, "Write raid JIT report", 80,
+                "Record every JIT compile during a raid and write a report (compiles.tsv and summary.txt) to BepInEx/config/FuckThisJIT/captures/<timestamp>-raid/ when you are back in the menu. Takes effect from the next raid.",
+                advanced: true));
     }
 
     private static ConfigDescription Describe(string category, string displayName, int order, string description,

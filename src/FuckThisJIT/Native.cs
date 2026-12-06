@@ -11,7 +11,7 @@ namespace FuckThisJIT;
 internal static class Native
 {
     /// <summary>ABI version this build of the plugin speaks (<c>FTJ_ABI_VERSION</c>).</summary>
-    internal const int ExpectedAbiVersion = 1;
+    internal const int ExpectedAbiVersion = 2;
 
     private const string Library = "FuckThisJIT.Native";
 
@@ -63,6 +63,40 @@ internal static class Native
     /// <summary>The <c>MonoType*</c> of the method's declaring class, usable as a <see cref="RuntimeTypeHandle"/> value.</summary>
     internal static IntPtr MethodDeclaringType(IntPtr method) => ftj_method_declaring_type(method);
 
+    /// <summary>Clears the telemetry buffers, takes the time base, sets stage 0 and starts collecting every JIT compile.</summary>
+    /// <exception cref="InvalidOperationException">The native side refused to start.</exception>
+    internal static void TelemetryStart()
+    {
+        if (ftj_telemetry_start() != 1)
+        {
+            throw new InvalidOperationException("ftj_telemetry_start failed.");
+        }
+    }
+
+    /// <summary>Stops collecting; no event is appended after this returns.</summary>
+    internal static void TelemetryStop() => ftj_telemetry_stop();
+
+    /// <summary>Stage stamped into events whose compile ends afterwards (0 = loading, 1 = gameplay, 2 = ending).</summary>
+    internal static void TelemetrySetStage(int stage) => ftj_telemetry_set_stage(stage);
+
+    /// <summary>Number of events collected since the last start.</summary>
+    internal static int TelemetryCount() => ftj_telemetry_count();
+
+    /// <summary>Copies events [<paramref name="first"/>, <paramref name="first"/> + <paramref name="capacity"/>) into <paramref name="buffer"/>; returns how many were written.</summary>
+    internal static int TelemetryCopy(FtjJitEvent[] buffer, int first, int capacity) => ftj_telemetry_copy(buffer, first, capacity);
+
+    /// <summary>Base of the UTF-8 name arena; valid until the next start or clear. Read only after <see cref="TelemetryStop"/>.</summary>
+    internal static IntPtr TelemetryNames() => ftj_telemetry_names();
+
+    /// <summary>QPC ticks per second.</summary>
+    internal static long TelemetryFrequency() => ftj_telemetry_frequency();
+
+    /// <summary>Current QPC ticks relative to the last <see cref="TelemetryStart"/>.</summary>
+    internal static long TelemetryNow() => ftj_telemetry_now();
+
+    /// <summary>Frees the event and name storage.</summary>
+    internal static void TelemetryClear() => ftj_telemetry_clear();
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr LoadLibraryW(string path);
 
@@ -92,4 +126,31 @@ internal static class Native
 
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr ftj_method_declaring_type(IntPtr method);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ftj_telemetry_start();
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void ftj_telemetry_stop();
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void ftj_telemetry_set_stage(int stage);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ftj_telemetry_count();
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ftj_telemetry_copy([Out] FtjJitEvent[] buffer, int first, int capacity);
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr ftj_telemetry_names();
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern long ftj_telemetry_frequency();
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern long ftj_telemetry_now();
+
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void ftj_telemetry_clear();
 }

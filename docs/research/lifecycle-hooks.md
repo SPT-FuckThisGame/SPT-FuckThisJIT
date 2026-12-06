@@ -53,11 +53,25 @@ CONFIRMED in the exact build:
 - `MethodBase.GetMethodFromHandle(RuntimeMethodHandle, RuntimeTypeHandle)` (`0x06004953`) -> `RuntimeMethodInfo.GetMethodFromHandleInternalType(method, type)`; it throws `ArgumentException` for a null or unknown handle.
 - `RuntimeMethodHandle.GetFunctionPointer()` (`0x06001AFF`) -> private `static extern IntPtr GetFunctionPointer(IntPtr m)` (icall, compiles the method).
 - `Module.ModuleVersionId` is implemented by `RuntimeModule.GetModuleVersionId` (`0x06004DD8`), `Module.ResolveMethod(int, Type[], Type[])` by `RuntimeModule.ResolveMethodToken` (`0x06004DE2`).
-- `Marshal.PtrToStringUTF8` exists (`0x060041BF`).
+- `Marshal.PtrToStringUTF8(IntPtr)` exists (`0x060041BF`) and so does `PtrToStringUTF8(IntPtr, int byteLen)` (`0x060041C0`), which the raid report uses to read the native name arena.
 
 Implementation (`NativeMethodResolver`): one cached `DynamicMethod` (`ldarg.0; newobj ctor; ret`, skip visibility) per handle type, then `GetMethodFromHandle`. `SelfTest` runs at start: it round-trips a probe method and checks `ftj_method_declaring_type` against `Type.TypeHandle.Value`, so a mismatched runtime turns the mod off with one error instead of recording garbage.
 
 Key resolution (`ReflectionKeys.MaterialiseMethod`) does not pass generic arguments to `Module.ResolveMethod`: on CoreCLR (checked by the unit tests) a MethodDef token ignores them, and the Mono behaviour is UNVERIFIED. It resolves the open method by token, closes the declaring type with `MakeGenericType`, maps the handle with `GetMethodFromHandle(handle, closedType.TypeHandle)` and closes the method with `MakeGenericMethod`.
+
+## Raid stage poll (raid JIT report)
+
+Verified 2026-11-28 against EFT 0.16.9.40743 (`Assembly-CSharp` MVID `cc2d80b06d5b4cb1a5816d2cc901d4c7`, `Comfort` MVID `48b1db9873f04ce8b3bad0c383343f52`) with the decompiler, and compiled against the installed assemblies. `RaidTelemetry.PollStage` runs once per frame while the telemetry runs and uses no Harmony patch. The method follows the KB note `$TARKOV_KB/raid-lifecycle/raid-detection-by-game-status.md`.
+
+| Symbol | Token | Use |
+|---|---|---|
+| `Comfort.Common.Singleton<T>.Instantiated` (static property, reads a static field) | `0x17000037` | Guard before reading the singleton; allocation-free. |
+| `Comfort.Common.Singleton<EFT.AbstractGame>.Instance` | | The running game. |
+| `EFT.AbstractGame.Status` (property) | `0x170012A3` | `GameStatus` of the game; `AbstractGame` is `0x02000FCE`. |
+| `EFT.GameStatus.Started` | enum type `0x02000FCF` | Set after `PrepareSession` returned: the raid is playable. |
+| `EFT.BaseLocalGame<EFT.EftGamePlayerOwner>` | generic type `0x0200126C`, `EftGamePlayerOwner` `0x0200129E` | The type test that separates a raid (offline `LocalGame`, Fika `CoopGame`) from the hideout (`HideoutGame`). |
+
+Stage rule (`ftj_telemetry_set_stage`): 0 = loading from `LocalGameMatching`; 1 = gameplay when `Status == Started` and the game is a `BaseLocalGame<EftGamePlayerOwner>`; 2 = ending the first frame after that stops holding (Status leaves `Started`, or the singleton is gone or replaced). The stage never goes back. The report is written at the next `OnApplicationLoaded` postfix (or at application quit). Not run in game yet: the stage durations in `summary.txt` are UNVERIFIED until a raid report was read.
 
 ## Known limits (UNVERIFIED unless stated)
 

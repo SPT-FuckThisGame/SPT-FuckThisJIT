@@ -26,5 +26,10 @@
     <Compile Include="..\..\src\FuckThisJIT\MethodStore.cs" Link="MethodStore.cs" />
     <Compile Include="..\..\src\FuckThisJIT\MethodStoreFile.cs" Link="MethodStoreFile.cs" />
     <Compile Include="..\..\src\FuckThisJIT\TimeSlice.cs" Link="TimeSlice.cs" />
+    <Compile Include="..\..\src\FuckThisJIT\JitCompile.cs" Link="JitCompile.cs" />
+    <Compile Include="..\..\src\FuckThisJIT\JitCategory.cs" Link="JitCategory.cs" />
+    <Compile Include="..\..\src\FuckThisJIT\RaidRunInfo.cs" Link="RaidRunInfo.cs" />
+    <Compile Include="..\..\src\FuckThisJIT\RaidSummary.cs" Link="RaidSummary.cs" />
+    <Compile Include="..\..\src\FuckThisJIT\RaidReportWriter.cs" Link="RaidReportWriter.cs" />
   </ItemGroup>
 </Project>
